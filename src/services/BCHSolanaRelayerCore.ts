@@ -48,10 +48,11 @@ export class BCHSolanaRelayerCore {
         bchContractAddress: string; // The specific HTLC address User deployed to
         sourceTimelock: number;     // The timelock on the source chain
     }): Promise<CrossChainIntent> {
-        const intentId = `bch_sol_${Date.now()}`;
+        const isUSDC = !!params.buyToken && params.buyToken !== NATIVE_MINT.toBase58();
+        const intentId = isUSDC ? `bch_usdc_${Date.now()}` : `bch_sol_${Date.now()}`;
         const now = Math.floor(Date.now() / 1000);
 
-        console.log(chalk.blue(`\n📥 Processing BCH → Solana Swap`));
+        console.log(chalk.blue(`\n📥 Processing BCH → ${isUSDC ? 'USDC' : 'Solana'} Swap`));
         console.log(chalk.gray(`   ID: ${intentId}`));
         console.log(chalk.gray(`   User BCH: ${params.makerAddress}`));
         console.log(chalk.gray(`   User SOL: ${params.recipientAddress}`));
@@ -59,7 +60,7 @@ export class BCHSolanaRelayerCore {
 
         const intent: CrossChainIntent = {
             id: intentId,
-            direction: 'BCH_TO_SOL',
+            direction: isUSDC ? 'BCH_TO_USDC' : 'BCH_TO_SOL',
             makerAddress: params.makerAddress,
             takerAddress: this.solanaService.publicKey.toBase58(),
             recipientAddress: params.recipientAddress,
@@ -88,13 +89,15 @@ export class BCHSolanaRelayerCore {
         recipientAddress: string;   // User's BCH Address
         sellAmount: string;         // SOL lamports
         buyAmount: string;          // BCH satoshis
+        sellToken?: string;         // Mint of token being sold
         hashlock: string;           // Hex formatted
         solanaEscrowPda: string;    // The Escrow PDA User created
     }): Promise<CrossChainIntent> {
-        const intentId = `sol_bch_${Date.now()}`;
+        const isUSDC = !!params.sellToken && params.sellToken !== NATIVE_MINT.toBase58();
+        const intentId = isUSDC ? `usdc_bch_${Date.now()}` : `sol_bch_${Date.now()}`;
         const now = Math.floor(Date.now() / 1000);
 
-        console.log(chalk.blue(`\n📥 Processing Solana → BCH Swap`));
+        console.log(chalk.blue(`\n📥 Processing ${isUSDC ? 'USDC' : 'Solana'} → BCH Swap`));
         console.log(chalk.gray(`   ID: ${intentId}`));
         console.log(chalk.gray(`   User SOL: ${params.makerAddress}`));
         console.log(chalk.gray(`   User BCH: ${params.recipientAddress}`));
@@ -102,12 +105,13 @@ export class BCHSolanaRelayerCore {
 
         const intent: CrossChainIntent = {
             id: intentId,
-            direction: 'SOL_TO_BCH',
+            direction: isUSDC ? 'USDC_TO_BCH' : 'SOL_TO_BCH',
             makerAddress: params.makerAddress,
             takerAddress: this.bchService.wallet?.cashaddr || '', // Relayer BCH
             recipientAddress: params.recipientAddress,
             sellAmount: params.sellAmount,
             buyAmount: params.buyAmount,
+            sellToken: params.sellToken,
             hashlock: params.hashlock,
             sourceTimelock: now + config.timelocks.source,
             destTimelock: now + config.timelocks.dest,
@@ -199,9 +203,9 @@ export class BCHSolanaRelayerCore {
     public async pollIntents() {
         for (const [id, intent] of this.activeIntents) {
             try {
-                if (intent.direction === 'BCH_TO_SOL') {
+                if (intent.direction === 'BCH_TO_SOL' || intent.direction === 'BCH_TO_USDC') {
                     await this.processBCHToSolana(intent);
-                } else if (intent.direction === 'SOL_TO_BCH') {
+                } else if (intent.direction === 'SOL_TO_BCH' || intent.direction === 'USDC_TO_BCH') {
                     await this.processSolanaToBCH(intent);
                 } else if (intent.direction === 'BCH_TO_MOV') {
                     await (this as any).processBCHToMovement(intent);
@@ -672,11 +676,15 @@ export class BCHSolanaRelayerCore {
             const hashBuf = Buffer.from(intent.hashlock.replace('0x', ''), 'hex');
             const secretBuf = Buffer.from(intent.secret.replace('0x', ''), 'hex');
 
+            const tokenMint = intent.buyToken ? new PublicKey(intent.buyToken) : new PublicKey('So11111111111111111111111111111111111111112');
+
             const tx = await this.solanaService.claimEscrow(
                 new PublicKey(intent.makerAddress), // User is Maker
                 hashBuf,
                 secretBuf,
-                new PublicKey(intent.solanaEscrowPda)
+                new PublicKey(intent.solanaEscrowPda),
+                tokenMint,
+                intent.recipientAddress ? new PublicKey(intent.recipientAddress) : undefined // Send directly to user
             );
 
             intent.sourceClaimTx = tx;

@@ -3,7 +3,7 @@ export interface CrossChainIntent {
     id: string;
 
     // Direction
-    direction: 'BCH_TO_SOL' | 'SOL_TO_BCH' | 'BCH_TO_MOV' | 'MOV_TO_BCH' | 'MOV_TO_SOL' | 'SOL_TO_MOV';
+    direction: 'BCH_TO_SOL' | 'SOL_TO_BCH' | 'BCH_TO_MOV' | 'MOV_TO_BCH' | 'MOV_TO_SOL' | 'SOL_TO_MOV' | 'BCH_TO_USDC' | 'USDC_TO_BCH';
 
     // Addresses
     makerAddress: string;      // User's address on source chain
